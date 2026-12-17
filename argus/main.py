@@ -19,6 +19,15 @@ from argus.db import init_db, session
 WEB = PACKAGE_DIR / "web"
 templates = Jinja2Templates(directory=str(WEB / "templates"))
 
+
+def _asset_version() -> str:
+    """Changes whenever the CSS or JS changes, so browsers never run a stale cached copy."""
+    files = [WEB / "static" / "js" / "app.js", WEB / "static" / "css" / "argus.css"]
+    return str(max(int(f.stat().st_mtime) for f in files if f.is_file()))
+
+
+templates.env.globals["asset_v"] = _asset_version()
+
 PAGES = {
     "overview": ("/", "Overview"),
     "topology": ("/topology", "Topology"),

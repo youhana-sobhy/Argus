@@ -7,7 +7,7 @@
   <link rel="icon" href="/static/img/logo-mark.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/css/argus.css">
+  <link rel="stylesheet" href="/static/css/argus.css?v={{ asset_v }}">
 </head>
 <body data-page="{{ page }}">
 <div class="app">
@@ -64,6 +64,6 @@
 </div>
 <div class="toasts" id="toasts"></div>
 <script>window.AH = {{ {"user": user, "system": system, "changeId": change_id}|tojson }};</script>
-<script src="/static/js/app.js"></script>
+<script src="/static/js/app.js?v={{ asset_v }}"></script>
 </body>
 </html>
