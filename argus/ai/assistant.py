@@ -23,6 +23,7 @@ from typing import Any
 from argus.ai.providers import LLMProvider, ProviderError
 from argus.ai.redaction import Redactor
 from argus.changes.intents import parse_intent
+from argus.core import hygiene, impact
 from argus.core.model import Snapshot
 
 SYSTEM_PROMPT = """You are Argus, the network assistant of a cloud network automation team.
@@ -40,6 +41,11 @@ Ground rules:
   {"kind":"delete_object","tenant":"","object_type":"app_profile|bridge_domain|epg","name":"","app_profile":""}
   Explain that the draft will be dry-run, then needs approval by a second person before execution.
 - Team naming convention: *_BD, *_AP, *_EPG, *_VRF.
+- For "what depends on X" questions, use the DEPENDENCY rules: a VRF carries its BDs and
+  their EPGs and L3Outs; a BD carries its EPGs and subnets; an AP carries its EPGs. A VRF in
+  tenant common is shared with every tenant that has no VRF of that name. Point the user to
+  the Impact view (/impact) for the full picture, and to the Health report (/hygiene).
+- The HYGIENE section lists clean-up findings from the health report.
 """
 
 PROPOSAL_RE = re.compile(r"```argus-change\s*(\{.*?\})\s*```", re.S)
@@ -70,6 +76,8 @@ def build_context(s: Snapshot) -> str:
             lines.append(f"  AP {a.name}: " + ", ".join(f"EPG {e.name} (BD {e.bridge_domain})" for e in a.epgs))
         for o in t.l3outs:
             lines.append(f"  L3Out {o.name} vrf={o.vrf}")
+    lines.append("HYGIENE (health report):")
+    lines += ["  " + ln for ln in hygiene.summary_text(hygiene.fabric_report(s), limit=12).splitlines()]
     return "\n".join(lines)
 
 
@@ -211,10 +219,48 @@ def _proposal_from_text(q: str, s: Snapshot) -> tuple[str, dict[str, Any]] | Non
     return None
 
 
+def _bold_first(text: str) -> str:
+    first, _, rest = text.partition("\n")
+    return f"**{first}**" + ("\n" + rest if rest else "")
+
+
+def _impact_answer(q: str, s: Snapshot) -> str | None:
+    candidates = re.findall(r"[A-Za-z0-9_.:-]{2,64}", q)
+    for word in sorted(candidates, key=len, reverse=True):
+        found = impact.find_object(s, word)
+        if not found or (found[1] == "tenant" and word.lower() not in {t.name.lower() for t in s.tenants}):
+            continue
+        tenant, kind, ap = found
+        r = impact.analyze(s, tenant, kind, word if kind != "tenant" else tenant, ap)
+        lines = [f"**{r['summary']}** Risk: **{r['risk']}**."]
+        if r["upstream"]:
+            lines.append("It relies on: " + ", ".join(f"{impact.label_lower(d['type'])} {d['name']}" for d in r["upstream"]) + ".")
+        deps = r["downstream"][:12]
+        lines += [f"- {impact.LABEL[d['type']]} **{d['name']}** ({d['relation']}{', ' + d['tenant'] if d['tenant'] != tenant else ''})" for d in deps]
+        if len(r["downstream"]) > len(deps):
+            lines.append(f"- ...and {len(r['downstream']) - len(deps)} more")
+        if r["delete"]["supported"]:
+            lines.append(("Safe to delete: " if r["delete"]["safe"] else "Not safe to delete: ") + r["delete"]["reason"])
+        lines += r["notes"]
+        lines.append("Open the **Impact view** for the full picture.")
+        return "\n".join(lines)
+    return None
+
+
 def offline_answer(question: str, s: Snapshot) -> dict[str, Any]:
     q = question.strip()
     low = q.lower()
     st = s.stats()
+
+    if re.search(r"\b(hygiene|health report|health score|clean-?up report|report card|best practice)\b", low):
+        rep = hygiene.fabric_report(s)
+        return {"answer": f"Health report for **{s.target}**:\n" + _bold_first(hygiene.summary_text(rep)) +
+                "\n\nOpen **Health report** for the full list, filters and the Excel or PDF export.", "proposal": None}
+
+    if re.search(r"\b(depend|depends|dependent|dependencies|impact|blast radius|safe to (delete|remove)|what uses|who uses|relies on)\b", low):
+        ans = _impact_answer(q, s)
+        if ans:
+            return {"answer": ans, "proposal": None}
 
     prop = _proposal_from_text(q, s)
     if prop:
@@ -292,6 +338,6 @@ def offline_answer(question: str, s: Snapshot) -> dict[str, Any]:
 
     return {"answer": "I can answer questions about the fabric and prepare change drafts. Try:\n"
             "- *Give me an overview of the fabric*\n- *Are any links down?*\n- *Which bridge domains are unused?*\n"
-            "- *Where is 10.50.3.20?*\n- *Tell me about UPF_BD*\n"
+            "- *Where is 10.50.3.20?*\n- *Tell me about UPF_BD*\n- *What depends on PROD_VRF?*\n- *Give me the hygiene report*\n"
             "- *Create a bridge domain called CACHE_BD in VF-CORE on PROD_VRF with subnet 10.10.40.1/24*\n"
             "- *Delete LEGACY_BD*", "proposal": None}

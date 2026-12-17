@@ -371,3 +371,56 @@ pre.code { margin: 0; background: #0F1215; color: #C9D1D9; padding: 14px 16px; b
 @media (max-width: 960px) { .login { grid-template-columns: 1fr; } .login-art { display: none; } }
 .card-h h2 { white-space: nowrap; }
 .t td.nw { white-space: nowrap; }
+
+/* ------------------------------------------------------------- health report */
+.report-head { display: flex; align-items: center; gap: 24px; padding: 20px 24px; flex-wrap: wrap; }
+.score-ring { position: relative; width: 112px; height: 112px; flex: none; }
+.score-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.score-ring circle { fill: none; stroke-width: 11; }
+.score-ring .bg { stroke: var(--mist); }
+.score-ring .fg { stroke: var(--silver); stroke-linecap: round; stroke-dasharray: 326.7; stroke-dashoffset: 326.7; transition: stroke-dashoffset .8s ease; }
+.score-ring.good .fg { stroke: var(--green); } .score-ring.fair .fg { stroke: var(--amber); } .score-ring.poor .fg { stroke: var(--red); }
+.score-val { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; line-height: 1; }
+.score-val b { font-size: 32px; font-weight: 800; letter-spacing: -.03em; }
+.score-val span { font-size: 11.5px; color: var(--slate); margin-top: 3px; }
+.report-sum { flex: 1; min-width: 260px; }
+.report-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.finding-t { font-weight: 600; }
+.finding-d { color: var(--slate); font-size: 12.5px; margin-top: 2px; }
+.finding-r { font-size: 12.5px; margin-top: 4px; }
+.finding-r b { color: var(--charcoal); }
+.sev { text-transform: capitalize; }
+#h-rows td:nth-child(2) { min-width: 300px; }
+#h-rows td:nth-child(3) { max-width: 190px; word-break: break-word; }
+
+/* ------------------------------------------------------------- impact view */
+.impact-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 14px; }
+#i-result { display: flex; flex-direction: column; gap: 20px; }
+.impact-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.impact-flow { display: grid; grid-template-columns: 1fr 1fr 1fr; }
+.impact-col { padding: 16px; border-right: 1px solid var(--mist); min-width: 0; }
+.impact-col:last-child { border-right: 0; }
+.impact-col.center { background: #FAFAFB; }
+.impact-col h4 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--slate); margin-bottom: 10px; }
+.dep { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--mist); border-radius: 9px; margin-bottom: 8px; background: #fff; }
+.dep.click { cursor: pointer; } .dep.click:hover { border-color: #F5B8BF; background: var(--red-50); }
+.dep .ty { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--red); min-width: 34px; margin-top: 2px; }
+.dep .nm { font-weight: 600; font-size: 13px; word-break: break-word; }
+.dep .rl { font-size: 12px; color: var(--slate); }
+.dep.self { border-color: var(--red); box-shadow: 0 0 0 3px rgba(227,5,27,.1); }
+.verdict { margin-top: 10px; padding: 10px 12px; border-radius: 9px; font-size: 13px; }
+.verdict.ok { background: var(--green-50); color: var(--green); }
+.verdict.no { background: var(--red-50); color: var(--red-700); }
+.verdict.na { background: #ECEEF0; color: var(--charcoal); }
+.obj .imp { float: right; font-size: 11.5px; font-weight: 600; }
+@media (max-width: 1100px) { .impact-flow, .impact-pick { grid-template-columns: 1fr; } .impact-col { border-right: 0; border-bottom: 1px solid var(--mist); } .impact-kpis { grid-template-columns: repeat(2, 1fr); } }
+
+/* ------------------------------------------------------------- print (health report as PDF) */
+@media print {
+  .sidebar, .topbar .right, .no-print, .toasts { display: none !important; }
+  .app { display: block; }
+  body { background: #fff; }
+  .card { box-shadow: none; break-inside: avoid; }
+  .g-main { grid-template-columns: 1fr; }
+  .content { padding: 0 !important; }
+}

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
+from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -17,7 +20,7 @@ from argus.ai.providers import ProviderError, build_provider
 from argus.changes import engine
 from argus.config import get_settings
 from argus.connectors import aci_mo
-from argus.core import audit
+from argus.core import audit, hygiene, impact
 from argus.core.inventory import get_inventory
 from argus.core.security import Principal, authenticate, current_user, require
 from argus.db import ChangeRequest, get_db
@@ -127,6 +130,40 @@ def topology(_: Principal = Depends(require("inventory.read"))) -> dict[str, Any
         })
     return {"target": snap.target, "nodes": [n.model_dump() for n in snap.nodes],
             "links": [l.model_dump() for l in snap.links], "logical": logical}
+
+
+# ---------------------------------------------------------------- hygiene report / impact
+@router.get("/hygiene")
+def hygiene_report(_: Principal = Depends(require("inventory.read"))) -> dict[str, Any]:
+    return hygiene.fabric_report(get_inventory().snapshot())
+
+
+@router.get("/hygiene/export")
+def hygiene_export(format: str = "csv", user: Principal = Depends(require("inventory.export")),
+                   db: Session = Depends(get_db)) -> Response:
+    report = hygiene.fabric_report(get_inventory().snapshot())
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M")
+    if format == "json":
+        body, media, ext = json.dumps(report, indent=2), "application/json", "json"
+    else:
+        format = "csv"
+        buf = io.StringIO()
+        csv.writer(buf).writerows(hygiene.report_rows(report))
+        # BOM so Excel opens UTF-8 correctly with a double-click
+        body, media, ext = "\ufeff" + buf.getvalue(), "text/csv; charset=utf-8", "csv"
+    audit.record(db, user.username, "hygiene.export", report["target"],
+                 details={"format": format, "score": report["score"], "findings": report["total"]})
+    name = f"argus-{report['target']}-hygiene-{stamp}.{ext}"
+    return Response(body, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.get("/impact")
+def impact_view(tenant: str, type: str, name: str = "", app_profile: str = "",
+                _: Principal = Depends(require("inventory.read"))) -> dict[str, Any]:
+    try:
+        return impact.analyze(get_inventory().snapshot(), tenant, type, name, app_profile)
+    except impact.ImpactError as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 # ---------------------------------------------------------------- chat

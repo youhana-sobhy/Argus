@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="report-head card">
+  <div class="score-ring" id="h-ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="bg"/><circle cx="60" cy="60" r="52" class="fg" id="h-arc"/></svg>
+    <div class="score-val"><b id="h-score">–</b><span>/ 100</span></div></div>
+  <div class="report-sum">
+    <div class="small muted" style="font-weight:600;letter-spacing:.08em;text-transform:uppercase">Fabric hygiene</div>
+    <h2 id="h-title">Checking {{ system.target }}…</h2>
+    <p class="muted small" id="h-meta" style="margin:4px 0 12px"></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap" id="h-counts"></div>
+  </div>
+  <div class="report-actions no-print">
+    <button class="btn" id="h-refresh">{{ icon('refresh') }}Re-run checks</button>
+    {% if 'inventory.export' in user.permissions %}
+    <a class="btn" href="/api/hygiene/export?format=csv">{{ icon('download') }}Excel (CSV)</a>
+    <a class="btn" href="/api/hygiene/export?format=json">{{ icon('download') }}JSON</a>
+    {% endif %}
+    <button class="btn" id="h-print">{{ icon('print') }}Print / PDF</button>
+  </div>
+</div>
+
+<div class="grid g-main">
+  <div class="card">
+    <div class="card-h"><h2>Findings</h2><span class="sub">Clean-up backlog, most severe first</span>
+      <div class="right no-print"><div class="seg" id="h-filter"><button class="on" data-sev="">All</button><button data-sev="high">High</button><button data-sev="medium">Medium</button><button data-sev="low">Low</button></div></div></div>
+    <div class="card-b flush"><table class="t"><thead><tr><th>Severity</th><th>Finding</th><th>Object</th><th class="no-print"></th></tr></thead>
+      <tbody id="h-rows"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody></table></div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>What was checked</h2></div>
+    <div id="h-checks"><div class="empty">Loading…</div></div>
+    <div class="card-b small muted" style="border-top:1px solid var(--mist)">The report is read-only. A clean-up still goes through a change request with dry-run and four-eyes approval, in Argus or in Hydra/AWX.</div>
+  </div>
+</div>
+{% endblock %}

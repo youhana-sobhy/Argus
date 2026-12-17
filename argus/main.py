@@ -23,6 +23,8 @@ PAGES = {
     "overview": ("/", "Overview"),
     "topology": ("/topology", "Topology"),
     "inventory": ("/inventory", "Inventory"),
+    "hygiene": ("/hygiene", "Health report"),
+    "impact": ("/impact", "Impact view"),
     "assistant": ("/assistant", "Assistant"),
     "changes": ("/changes", "Changes"),
     "audit": ("/audit", "Audit log"),
@@ -60,6 +62,8 @@ def create_app() -> FastAPI:
     app.get("/", response_class=HTMLResponse, include_in_schema=False)(page("overview", "overview.html"))
     app.get("/topology", response_class=HTMLResponse, include_in_schema=False)(page("topology", "topology.html"))
     app.get("/inventory", response_class=HTMLResponse, include_in_schema=False)(page("inventory", "inventory.html"))
+    app.get("/hygiene", response_class=HTMLResponse, include_in_schema=False)(page("hygiene", "hygiene.html"))
+    app.get("/impact", response_class=HTMLResponse, include_in_schema=False)(page("impact", "impact.html"))
     app.get("/assistant", response_class=HTMLResponse, include_in_schema=False)(page("assistant", "assistant.html"))
     app.get("/changes", response_class=HTMLResponse, include_in_schema=False)(page("changes", "changes.html"))
     app.get("/changes/new", response_class=HTMLResponse, include_in_schema=False)(page("changes", "change_new.html"))

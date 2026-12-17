@@ -596,6 +596,15 @@
          }
         ]
        }
+      },
+      {
+       "fvAp": {
+        "attributes": {
+         "name": "oss-sandbox",
+         "descr": "Lab profile left over from a 2025 PoC"
+        },
+        "children": []
+       }
       }
      ]
     }

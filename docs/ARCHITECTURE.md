@@ -14,7 +14,7 @@
 Argus is the automation platform for the cloud automation team's work on L2 to L4 autonomous networks. It brings three capabilities into one tool:
 
 1. **Ingest and export.** It collects the full configuration and state of a target and turns it into one vendor-neutral model. You can export that model, or the native vendor format.
-2. **Understand.** Engineers can chat with the platform about topology and configuration in plain language.
+2. **Understand.** Engineers can chat with the platform about topology and configuration in plain language, get a **fabric health report** with a clean-up backlog, and open an **impact view** that shows what depends on any object.
 3. **Change.** It runs change requests (create, modify, delete) through a governed lifecycle: dry-run, four-eyes approval, execution, verification and rollback.
 
 The MVP proves all three end to end on **Cisco ACI**. The design is plugin-based, so NX-OS, FortiGate, Juniper, Palo Alto and VMware can be added without changing the core.
@@ -73,6 +73,8 @@ flowchart TB
     AS[Assistant<br/>context builder + redaction]
     CE[Change engine<br/>state machine]
     PL[Planner<br/>pre-checks, simulate, diff, rollback]
+    HY[Hygiene report<br/>13 read-only checks + score]
+    IM[Impact analysis<br/>upstream / downstream / blast radius]
     SEC[Security<br/>sessions + RBAC]
     AUD[Audit]
   end
@@ -87,7 +89,10 @@ flowchart TB
     LLMP[LLM providers<br/>Anthropic, Azure OpenAI, offline]
   end
   W --> R --> SEC
-  R --> INV & AS & CE & AUD
+  R --> INV & AS & CE & AUD & HY & IM
+  HY --> NM
+  IM --> NM
+  AS --> HY & IM
   CE --> PL --> NM
   INV --> CR --> MOCK & APIC & FUT
   AS --> LLMP
@@ -106,7 +111,9 @@ flowchart TB
 | **Inventory** (`core/inventory.py`) | Caches the latest snapshot (5 min TTL) and invalidates it after every change. |
 | **Planner** (`changes/planner.py`) | Turns an intent into a payload, a rollback payload, pre-checks, a simulated result, a diff and a risk rating. It also runs post-checks. |
 | **Change engine** (`changes/engine.py`) | Runs the lifecycle state machine, the four-eyes rule, the drift check, execution, verification and automatic rollback. |
-| **Assistant** (`ai/assistant.py`) | Builds a compact inventory context, masks it, calls the provider, restores real values and extracts a draft-change proposal. |
+| **Hygiene report** (`core/hygiene.py`) | Runs 13 read-only checks over the normalized snapshot and returns a 0 to 100 score, severity counts and findings that each say what is wrong, why it matters and what to do. See §8. |
+| **Impact analysis** (`core/impact.py`) | For one object, lists what it relies on (upstream), what relies on it (downstream), the blast radius, a risk rating and whether it is safe to delete. See §9. |
+| **Assistant** (`ai/assistant.py`) | Builds a compact inventory context (including the hygiene summary), masks it, calls the provider, restores real values and extracts a draft-change proposal. Offline, it also answers "what depends on X?" and "give me the hygiene report". |
 | **Security** (`core/security.py`) | PBKDF2 password hashing, signed session cookie and a permission matrix. |
 | **Audit** (`core/audit.py`) | Append-only event log. |
 
@@ -215,7 +222,50 @@ AZURE_OPENAI_API_KEY=<key>
 AZURE_OPENAI_DEPLOYMENT=<deployment-name>
 ```
 
-## 8. Security
+## 8. Fabric health report
+
+`GET /api/hygiene` (page `/hygiene`) runs these checks on the current snapshot. It is **read-only**: a clean-up still goes through a change request, in Argus or in Hydra/AWX.
+
+| Check | Category | Severity |
+|---|---|---|
+| Fabric link down | Fabric health | high |
+| Node down | Fabric health | high |
+| Switch software differs from the majority | Fabric health | medium |
+| EPG points at a bridge domain that does not exist | Configuration errors | high |
+| Bridge domain points at a VRF that does not exist (own tenant, then `common`) | Configuration errors | high |
+| Overlapping subnets in the same VRF | Configuration errors | high |
+| Bridge domain not used by any EPG | Clean-up | medium |
+| Application profile with no EPGs | Clean-up | medium |
+| VRF with no bridge domain and no L3Out | Clean-up | low |
+| Routed bridge domain with no gateway subnet | Clean-up | low |
+| VRF with contract enforcement off | Security | medium |
+| L2 unknown unicast flooded but ARP not flooded | Best practice | low |
+| Name does not end with `_BD`, `_AP` or `_EPG` | Best practice | low |
+
+- **Score** = 100 minus 15 per high, 5 per medium and 1 per low finding (never below 0). 90 and above is *good*, 70 to 89 *fair*, below 70 *poor*.
+- System tenants (`common`, `infra`, `mgmt`) are skipped for clean-up and naming checks.
+- **Export:** `GET /api/hygiene/export?format=csv|json`. CSV has a UTF-8 BOM so Excel opens it directly. Exports need `inventory.export` and are written to the audit log as `hygiene.export`. The page has a print layout for **Print / PDF**.
+- From a finding, an engineer can open the impact view or **draft a clean-up change** (unused BD, empty AP), which goes through dry-run and four-eyes approval as usual.
+
+## 9. Impact view
+
+`GET /api/impact?tenant=&type=&name=&app_profile=` (page `/impact`) answers "what depends on this?" for a tenant, VRF, bridge domain, application profile, EPG or L3Out.
+
+| Object | Upstream (relies on) | Downstream (depends on it) |
+|---|---|---|
+| VRF | tenant | bridge domains bound to it, their EPGs, L3Outs. A VRF in `common` also covers BDs in every tenant that has no VRF of that name |
+| Bridge domain | tenant, VRF | subnets, EPGs that use it |
+| Application profile | tenant, BDs its EPGs use | its EPGs |
+| EPG | application profile, BD, VRF | none in the model (EPGs on the same BD are shown as *related*, not affected) |
+| L3Out | tenant, VRF | BDs that reach outside through it |
+| Tenant | - | everything it contains |
+
+- **Blast radius** is the number of downstream objects, not counting subnets.
+- **Risk:** high in a system tenant, or for more than 3 dependents, or when more than one tenant is touched; medium for 1 to 3 dependents in one tenant; low when nothing depends on it.
+- **Delete verdict** uses the same rules as the delete pre-checks: a BD used by EPGs is not safe, an AP is safe but deletes its EPGs, and system tenants are blocked.
+- Learned endpoints and contracts are not in the model yet, so the view cannot list the workloads inside an EPG. That is the next model extension.
+
+## 10. Security
 
 | Area | MVP | Production path |
 |---|---|---|
@@ -231,15 +281,15 @@ AZURE_OPENAI_DEPLOYMENT=<deployment-name>
 
 | Permission | viewer | engineer | approver | admin |
 |---|:-:|:-:|:-:|:-:|
-| View inventory, topology, changes; use assistant | ✓ | ✓ | ✓ | ✓ |
-| Export / re-collect config | | ✓ | ✓ | ✓ |
+| View inventory, topology, changes, health report, impact view; use assistant | ✓ | ✓ | ✓ | ✓ |
+| Export / re-collect config, export health report | | ✓ | ✓ | ✓ |
 | Create change, dry-run, submit, execute | | ✓ | | ✓ |
 | Approve / reject | | | ✓ | ✓ (not own) |
 | Roll back | | ✓ | ✓ | ✓ |
 | Audit log | | | ✓ | ✓ |
 | Reset mock lab | | | | ✓ |
 
-## 9. Deployment
+## 11. Deployment
 
 ```mermaid
 flowchart LR
@@ -257,7 +307,7 @@ flowchart LR
 - The image runs as a non-root user, has a health check (`/api/health`) and stores all state in `/data`.
 - Scaling: the app is stateless apart from the database and the connector state, so with Postgres you can run several replicas behind the proxy.
 
-## 10. Extending Argus
+## 12. Extending Argus
 
 **Add a vendor:**
 1. Implement `Connector` (`fetch_native`, `fetch_snapshot`, `apply`).
@@ -272,19 +322,20 @@ flowchart LR
 
 **Add an ITSM hook:** in `engine.submit` and `engine.execute`, create or update the ticket and store its ID in `ChangeRequest.result`.
 
-## 11. Roadmap
+## 13. Roadmap
 
 | Phase | Scope |
 |---|---|
-| **MVP (now)** | Cisco ACI, three change types, mock lab, Claude/Azure/offline AI, RBAC, audit, Docker |
+| **MVP (now)** | Cisco ACI, three change types, mock lab, Claude/Azure/offline AI, RBAC, audit, Docker, fabric health report, impact view |
 | **Phase 2** | Real APIC lab integration, SSO (Entra ID), Postgres, ServiceNow change records, change windows |
 | **Phase 3** | NX-OS / Nexus, FortiGate, Palo Alto connectors. More intents (VRF, BGP peer, contracts, static ports) |
 | **Phase 4** | Juniper, VMware NSX/vSphere. Closed-loop assurance (L4 autonomy): detect drift, propose and auto-remediate low-risk fixes with policy guardrails |
 
-## 12. Known MVP limitations
+## 14. Known MVP limitations
 
 - Only one target (fabric) per instance.
 - Mock lab only. The APIC connector is implemented but has not yet been run against a real controller.
 - The offline assistant understands common question patterns. For free-form questions, use Claude or Azure.
 - CSRF protection relies on a `SameSite=Strict` cookie and JSON-only APIs. Add CSRF tokens before exposing it beyond a trusted network.
 - No multi-tenant isolation of Argus users per ACI tenant yet.
+- The health report and the impact view work on the configuration model only. Contracts and learned endpoints are not ingested yet, so "who talks to whom" and "which servers sit in this EPG" are out of scope for now.

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+  <div class="card-h"><h2>What depends on this?</h2><span class="sub">Pick an object to see what it relies on, what relies on it, and whether it is safe to delete</span></div>
+  <div class="card-b impact-pick">
+    <div><label class="f">Tenant</label><select class="input" id="i-tenant"></select></div>
+    <div><label class="f">Object type</label><select class="input" id="i-type">
+      <option value="bridge_domain">Bridge domain</option><option value="app_profile">Application profile</option>
+      <option value="epg">EPG</option><option value="vrf">VRF</option><option value="l3out">L3Out</option><option value="tenant">Whole tenant</option></select></div>
+    <div><label class="f">Object</label><select class="input" id="i-obj"></select></div>
+    <div style="align-self:end"><button class="btn primary" id="i-go">{{ icon('impact') }}Show impact</button></div>
+  </div>
+</div>
+
+<div id="i-result" class="hidden">
+  <div class="grid g-kpi impact-kpis" id="i-kpis"></div>
+  <div class="card">
+    <div class="card-h"><h2 id="i-title"></h2><span class="sub" id="i-summary"></span><div class="right" id="i-actions"></div></div>
+    <div class="impact-flow">
+      <div class="impact-col"><h4>Relies on (upstream)</h4><div id="i-up"></div></div>
+      <div class="impact-col center"><h4>Selected object</h4><div id="i-self"></div><div id="i-verdict"></div></div>
+      <div class="impact-col"><h4>Depends on it (downstream)</h4><div id="i-down"></div></div>
+    </div>
+    <div class="card-b" id="i-notes" style="border-top:1px solid var(--mist)"></div>
+  </div>
+</div>
+<div class="card" id="i-empty"><div class="empty">Choose an object above, or open this page from the inventory, the health report or the assistant.</div></div>
+{% endblock %}

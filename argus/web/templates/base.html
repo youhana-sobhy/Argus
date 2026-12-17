@@ -18,7 +18,7 @@
     </a>
     <div class="nav-label">Operate</div>
     <nav class="nav">
-      {% for key in ['overview', 'topology', 'inventory', 'assistant'] %}
+      {% for key in ['overview', 'topology', 'inventory', 'hygiene', 'impact', 'assistant'] %}
       <a href="{{ pages[key][0] }}" class="{{ 'active' if page == key }}">{{ icon(key) }}{{ pages[key][1] }}</a>
       {% endfor %}
     </nav>

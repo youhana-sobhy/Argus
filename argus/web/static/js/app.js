@@ -123,7 +123,11 @@
     rows.filter((r) => r.status === "pending_approval").forEach((r) => items.push(`<div class="row"><div class="icon-tile amber">${SVG.check}</div><div><b>${r.ref} awaits approval</b><div class="small muted">${esc(r.title)}</div></div><a class="btn sm" style="margin-left:auto" href="/changes/${r.id}">Open</a></div>`));
     rows.filter((r) => r.status === "approved").forEach((r) => items.push(`<div class="row"><div class="icon-tile blue">${SVG.play}</div><div><b>${r.ref} ready to execute</b><div class="small muted">${esc(r.title)}</div></div><a class="btn sm" style="margin-left:auto" href="/changes/${r.id}">Open</a></div>`));
     const unused = snap.tenants.flatMap((t) => t.name === "common" ? [] : t.bridge_domains.filter((b) => !t.app_profiles.some((a) => a.epgs.some((e) => e.bridge_domain === b.name))).map((b) => [t.name, b]));
-    unused.forEach(([tn, b]) => items.push(`<div class="row"><div class="icon-tile dark">${SVG.trash}</div><div><b>Unused bridge domain ${esc(b.name)}</b><div class="small muted">${esc(tn)} · no EPGs · clean-up candidate</div></div><a class="btn sm" style="margin-left:auto" href="/assistant?q=${encodeURIComponent("Tell me about " + b.name)}">Ask</a></div>`));
+    unused.forEach(([tn, b]) => items.push(`<div class="row"><div class="icon-tile dark">${SVG.trash}</div><div><b>Unused bridge domain ${esc(b.name)}</b><div class="small muted">${esc(tn)} · no EPGs · clean-up candidate</div></div><a class="btn sm" style="margin-left:auto" href="${impactHref({ tenant: tn, type: "bridge_domain", name: b.name })}">Impact</a></div>`));
+    try {
+      const hy = await api("/api/hygiene");
+      if (hy.total) items.push(`<div class="row"><div class="icon-tile ${hy.grade === "good" ? "" : "amber"}">${SVG.flask}</div><div><b>Hygiene score ${hy.score}/100</b><div class="small muted">${hy.counts.high} high · ${hy.counts.medium} medium · ${hy.counts.low} low finding(s)</div></div><a class="btn sm" style="margin-left:auto" href="/hygiene">Report</a></div>`);
+    } catch { /* report is optional on the overview */ }
     $("#attention").innerHTML = items.join("") || '<div class="empty">All clear.</div>';
   }
 
@@ -257,9 +261,9 @@
           <div style="display:flex;gap:6px;margin-left:16px"><span class="pill neutral">${t.vrfs.length} VRF</span><span class="pill neutral">${t.bridge_domains.length} BD</span><span class="pill neutral">${t.app_profiles.reduce((n, a) => n + a.epgs.length, 0)} EPG</span></div>
           <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg></div>
           <div class="tenant-b"><div class="obj-grid">
-            <div class="obj-col"><h4>VRFs &amp; L3Outs</h4>${vrfs.map((v) => `<div class="obj"><div class="on">${esc(v.name)}</div><div class="os">enforcement ${esc(v.policy_enforcement)}</div></div>`).join("")}${t.l3outs.map((o) => `<div class="obj"><div class="on">${esc(o.name)}</div><div class="os">L3Out · VRF ${esc(o.vrf)}</div></div>`).join("")}</div>
-            <div class="obj-col"><h4>Bridge domains</h4>${bds.map((b) => `<div class="obj"><div class="on">${esc(b.name)} ${used.has(b.name) || t.name === "common" ? "" : '<span class="pill amber" style="padding:1px 7px;font-size:10.5px">unused</span>'}</div><div class="os mono">${b.subnets.map((s) => esc(s.gateway)).join(", ") || "no subnet"}</div><div class="os">VRF ${esc(b.vrf)} · ${b.unicast_route ? "routing on" : "L2 only"} · ARP ${b.arp_flood ? "flood" : "unicast"}</div></div>`).join("") || '<div class="muted small">None</div>'}</div>
-            <div class="obj-col"><h4>Application profiles</h4>${aps.map((a) => `<div class="obj"><div class="on">${esc(a.name)}</div>${a.epgs.map((e) => `<div class="os">• ${esc(e.name)} → ${esc(e.bridge_domain)}</div>`).join("") || '<div class="os">no EPGs</div>'}</div>`).join("") || '<div class="muted small">None</div>'}</div>
+            <div class="obj-col"><h4>VRFs &amp; L3Outs</h4>${vrfs.map((v) => `<div class="obj"><a class="imp" href="${impactHref({ tenant: t.name, type: "vrf", name: v.name })}">Impact</a><div class="on">${esc(v.name)}</div><div class="os">enforcement ${esc(v.policy_enforcement)}</div></div>`).join("")}${t.l3outs.map((o) => `<div class="obj"><a class="imp" href="${impactHref({ tenant: t.name, type: "l3out", name: o.name })}">Impact</a><div class="on">${esc(o.name)}</div><div class="os">L3Out · VRF ${esc(o.vrf)}</div></div>`).join("")}</div>
+            <div class="obj-col"><h4>Bridge domains</h4>${bds.map((b) => `<div class="obj"><a class="imp" href="${impactHref({ tenant: t.name, type: "bridge_domain", name: b.name })}">Impact</a><div class="on">${esc(b.name)} ${used.has(b.name) || t.name === "common" ? "" : '<span class="pill amber" style="padding:1px 7px;font-size:10.5px">unused</span>'}</div><div class="os mono">${b.subnets.map((s) => esc(s.gateway)).join(", ") || "no subnet"}</div><div class="os">VRF ${esc(b.vrf)} · ${b.unicast_route ? "routing on" : "L2 only"} · ARP ${b.arp_flood ? "flood" : "unicast"}</div></div>`).join("") || '<div class="muted small">None</div>'}</div>
+            <div class="obj-col"><h4>Application profiles</h4>${aps.map((a) => `<div class="obj"><a class="imp" href="${impactHref({ tenant: t.name, type: "app_profile", name: a.name })}">Impact</a><div class="on">${esc(a.name)}</div>${a.epgs.map((e) => `<div class="os">• ${esc(e.name)} → ${esc(e.bridge_domain)}</div>`).join("") || '<div class="os">no EPGs</div>'}</div>`).join("") || '<div class="muted small">None</div>'}</div>
           </div></div></div>`;
       }).join("") || '<div class="empty">No match.</div>';
       $$(".tenant-h").forEach((h) => (h.onclick = () => h.parentElement.classList.toggle("open")));
@@ -506,6 +510,111 @@
     render();
   }
 
+  // ------------------------------------------------------------------ shared: object types / impact links
+  const OTYPE = { tenant: ["Tenant", "TN"], vrf: ["VRF", "VRF"], bridge_domain: ["Bridge domain", "BD"], app_profile: ["Application profile", "AP"],
+    epg: ["EPG", "EPG"], l3out: ["L3Out", "L3"], subnet: ["Subnet", "NET"], node: ["Node", "NODE"], link: ["Link", "LINK"] };
+  const impactHref = (o) => `/impact?${new URLSearchParams({ tenant: o.tenant, type: o.type, name: o.name, ...(o.app_profile ? { app_profile: o.app_profile } : {}) })}`;
+  const hasImpact = (o) => o && o.tenant && ["tenant", "vrf", "bridge_domain", "app_profile", "epg", "l3out"].includes(o.type);
+  const sevPill = (s) => `<span class="pill sev ${{ high: "red", medium: "amber", low: "neutral" }[s] || "neutral"}"><span class="dot"></span>${esc(s)}</span>`;
+
+  // ------------------------------------------------------------------ health report
+  async function hygienePage() {
+    navCount();
+    let report, sev = "";
+    const draw = () => {
+      const r = report;
+      $("#h-score").textContent = r.score;
+      $("#h-ring").className = `score-ring ${r.grade}`;
+      $("#h-arc").style.strokeDashoffset = `${(326.7 * (1 - r.score / 100)).toFixed(1)}px`;
+      $("#h-title").textContent = r.total ? `${r.total} finding${r.total === 1 ? "" : "s"} on ${r.target}` : `${r.target} is clean`;
+      $("#h-meta").textContent = `Health is ${r.grade}. Based on the configuration collected ${ago(r.collected_at)}. Report generated ${fmt(r.generated_at)}.`;
+      $("#h-counts").innerHTML = `<span class="pill red"><span class="dot"></span>${r.counts.high} high</span><span class="pill amber"><span class="dot"></span>${r.counts.medium} medium</span><span class="pill neutral"><span class="dot"></span>${r.counts.low} low</span><span class="pill green">${r.checks.filter((c) => c.passed).length}/${r.checks.length} checks passed</span>`;
+      const rows = r.findings.filter((f) => !sev || f.severity === sev);
+      $("#h-rows").innerHTML = rows.map((f) => {
+        const o = f.object, label = o.app_profile ? `${o.app_profile}/${o.name}` : o.name;
+        const canDelete = can("change.create") && ["bd.unused", "ap.empty"].includes(f.check);
+        const del = canDelete ? `<a class="btn sm" href="/changes/new?${new URLSearchParams({ kind: "delete_object", tenant: o.tenant, otype: o.type, name: o.name })}">${SVG.trash}Draft clean-up</a>` : "";
+        return `<tr><td>${sevPill(f.severity)}</td>
+          <td><div class="finding-t">${esc(f.title)}</div><div class="finding-d">${esc(f.detail)}</div><div class="finding-r"><b>Do:</b> ${esc(f.recommendation)}</div></td>
+          <td class="small"><span class="muted">${esc((OTYPE[o.type] || [o.type])[0])}</span><br><b>${esc(label)}</b>${o.tenant ? `<div class="muted">${esc(o.tenant)}</div>` : ""}</td>
+          <td class="no-print" style="white-space:nowrap;text-align:right">${hasImpact(o) ? `<a class="btn sm" href="${impactHref(o)}">Impact</a> ` : ""}${del}</td></tr>`;
+      }).join("") || `<tr><td colspan="4" class="empty">${sev ? "No findings at this severity." : "No findings. Every check passed."}</td></tr>`;
+      $("#h-checks").innerHTML = r.checks.map((c) => `<div class="check ${c.passed ? "pass" : "warn"}"><div class="ic">${c.passed ? SVG.check : SVG.warn}</div><div><div class="nm">${esc(c.name)}</div><div class="dt">${esc(c.category)} · ${c.passed ? "passed" : `${c.findings} finding${c.findings === 1 ? "" : "s"}`}</div></div></div>`).join("");
+    };
+    const load = async () => { report = await api("/api/hygiene"); draw(); };
+    $$("#h-filter button").forEach((b) => (b.onclick = () => { sev = b.dataset.sev; $$("#h-filter button").forEach((x) => x.classList.toggle("on", x === b)); draw(); }));
+    $("#h-refresh").onclick = async (e) => { btnBusy(e.currentTarget, true, "Checking…"); try { await api("/api/inventory/sync", { method: "POST" }).catch(() => {}); await load(); toast("Checks re-run on a fresh snapshot"); } finally { btnBusy(e.currentTarget, false); } };
+    $("#h-print").onclick = () => window.print();
+    await load();
+  }
+
+  // ------------------------------------------------------------------ impact view
+  async function impactPage() {
+    navCount();
+    const snap = await api("/api/inventory/snapshot");
+    const params = new URLSearchParams(location.search);
+    const T = () => snap.tenants.find((t) => t.name === $("#i-tenant").value);
+    $("#i-tenant").innerHTML = snap.tenants.map((t) => `<option>${esc(t.name)}</option>`).join("");
+    const fillObjects = () => {
+      const t = T(), ty = $("#i-type").value;
+      const opts = ty === "bridge_domain" ? t.bridge_domains.map((b) => [b.name, b.name, ""])
+        : ty === "app_profile" ? t.app_profiles.map((a) => [a.name, `${a.name} (${a.epgs.length} EPGs)`, ""])
+        : ty === "epg" ? t.app_profiles.flatMap((a) => a.epgs.map((e) => [e.name, `${a.name} / ${e.name}`, a.name]))
+        : ty === "vrf" ? t.vrfs.map((v) => [v.name, v.name, ""])
+        : ty === "l3out" ? t.l3outs.map((o) => [o.name, o.name, ""]) : [[t.name, t.name, ""]];
+      $("#i-obj").innerHTML = opts.map(([v, l, ap]) => `<option value="${esc(v)}" data-ap="${esc(ap)}">${esc(l)}</option>`).join("") || '<option value="">None in this tenant</option>';
+    };
+    const dep = (d, self = false) => {
+      const link = !self && hasImpact(d);
+      const nm = d.app_profile && d.type === "epg" ? `${d.app_profile}/${d.name}` : d.name;
+      return `<div class="dep ${self ? "self" : ""} ${link ? "click" : ""}" ${link ? `data-href="${esc(impactHref(d))}"` : ""}><span class="ty">${esc((OTYPE[d.type] || [0, d.type])[1])}</span>
+        <div style="min-width:0"><div class="nm">${esc(nm)}</div><div class="rl">${esc([d.relation, d.tenant, d.detail].filter(Boolean).join(" · "))}</div></div></div>`;
+    };
+    const show = async (tenant, type, name, app_profile = "") => {
+      let r;
+      try { r = await api(`/api/impact?${new URLSearchParams({ tenant, type, name, app_profile })}`); } catch (x) { toast(x.message, "err"); return; }
+      history.replaceState(null, "", impactHref({ tenant, type, name, app_profile: r.object.app_profile }));
+      $("#i-empty").classList.add("hidden"); $("#i-result").classList.remove("hidden");
+      const kpi = (label, value, hint, alert) => `<div class="card kpi ${alert ? "alert" : ""}"><div class="label">${label}</div><div class="value">${value}</div><div class="hint">${hint}</div></div>`;
+      const epgs = r.downstream.filter((d) => d.type === "epg").length;
+      $("#i-kpis").innerHTML = [
+        kpi("Blast radius", r.blast_radius, "objects that depend on it", r.risk === "high"),
+        kpi("EPGs affected", epgs, "workload groups downstream", epgs > 0 && r.object.type !== "epg"),
+        kpi("Subnets", r.subnets.length, r.subnets.slice(0, 3).join(", ") || "none involved"),
+        kpi("Tenants touched", r.tenants.length, r.tenants.join(", ")),
+      ].join("");
+      $("#i-title").textContent = `${r.object.label} ${r.object.type === "epg" ? r.object.app_profile + "/" : ""}${r.object.name}`;
+      $("#i-summary").textContent = r.summary;
+      $("#i-actions").innerHTML = riskPill(r.risk) + (r.delete.supported && r.delete.safe && can("change.create")
+        ? ` <a class="btn sm" href="/changes/new?${new URLSearchParams({ kind: "delete_object", tenant: r.object.tenant, otype: r.object.type, name: r.object.name })}">${SVG.trash}Plan deletion</a>` : "")
+        + ` <a class="btn sm" href="/assistant?q=${encodeURIComponent(`What depends on ${r.object.name}?`)}">Ask</a>`;
+      $("#i-up").innerHTML = r.upstream.map((d) => dep(d)).join("") || '<div class="muted small">Nothing</div>';
+      $("#i-down").innerHTML = (r.downstream.map((d) => dep(d)).join("") || '<div class="muted small">Nothing depends on it</div>')
+        + (r.related.length ? `<h4 style="margin-top:14px">Related, not affected</h4>${r.related.map((d) => dep(d)).join("")}` : "");
+      $("#i-self").innerHTML = dep({ ...r.object, relation: r.object.label, detail: "" }, true);
+      $("#i-verdict").innerHTML = r.delete.supported
+        ? `<div class="verdict ${r.delete.safe ? "ok" : "no"}"><b>${r.delete.safe ? "Can be deleted" : "Not safe to delete"}.</b> ${esc(r.delete.reason)}</div>`
+        : `<div class="verdict na"><b>Deleting a ${esc(r.object.label)} is not a change type yet.</b> ${esc(r.delete.reason)}</div>`;
+      $("#i-notes").innerHTML = r.notes.length ? r.notes.map((n) => `<div class="small muted">• ${esc(n)}</div>`).join("") : '<div class="small muted">Read-only view of the current snapshot. Nothing is changed on the fabric.</div>';
+      $$("#i-result .dep.click").forEach((el) => (el.onclick = () => { const p = new URLSearchParams(el.dataset.href.split("?")[1]); sync(p); }));
+    };
+    const sync = (p) => {
+      if (p.get("tenant")) $("#i-tenant").value = p.get("tenant");
+      if (p.get("type")) $("#i-type").value = p.get("type");
+      fillObjects();
+      if (p.get("name")) {
+        const opt = [...$("#i-obj").options].find((o) => o.value === p.get("name") && (!p.get("app_profile") || o.dataset.ap === p.get("app_profile")));
+        if (opt) opt.selected = true;
+      }
+      if (p.get("tenant") && p.get("type")) show(p.get("tenant"), p.get("type"), p.get("name") || "", p.get("app_profile") || "");
+    };
+    $("#i-tenant").onchange = fillObjects; $("#i-type").onchange = fillObjects;
+    $("#i-go").onclick = () => { const o = $("#i-obj").selectedOptions[0]; if (!o || !o.value) return toast("Pick an object", "err"); show($("#i-tenant").value, $("#i-type").value, o.value, o.dataset.ap || ""); };
+    if (!params.get("tenant")) { const def = snap.tenants.find((t) => t.name !== "common"); if (def) $("#i-tenant").value = def.name; }
+    fillObjects();
+    sync(params);
+  }
+
   // ------------------------------------------------------------------ audit
   async function auditPage() {
     navCount();
@@ -526,6 +635,8 @@
   if (path === "/") run(overview);
   else if (path === "/topology") run(topology);
   else if (path === "/inventory") run(inventory);
+  else if (path === "/hygiene") run(hygienePage);
+  else if (path === "/impact") run(impactPage);
   else if (path === "/assistant") { navCount(); run(assistant); }
   else if (path === "/changes") run(changesList);
   else if (path === "/changes/new") run(changeNew);

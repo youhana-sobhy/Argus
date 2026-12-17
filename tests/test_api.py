@@ -60,7 +60,7 @@ def test_exports(login):
 
 def test_pages_render(login):
     eng = login("engineer")
-    for p in ("/", "/topology", "/inventory", "/assistant", "/changes", "/changes/new"):
+    for p in ("/", "/topology", "/inventory", "/hygiene", "/impact", "/assistant", "/changes", "/changes/new"):
         assert eng.get(p).status_code == 200, p
     assert eng.get("/audit", follow_redirects=False).status_code == 303  # engineer has no audit.read
 

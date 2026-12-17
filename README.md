@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>AI-assisted network automation platform for the cloud automation team</b><br>
-  Ingest full config &amp; state · chat with your network · run governed changes with dry-run, four-eyes approval and rollback
+  Ingest full config &amp; state · chat with your network · health report &amp; impact view · run governed changes with dry-run, four-eyes approval and rollback
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
   <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-web%20%2B%20API-1B1F23">
   <img alt="Vendor" src="https://img.shields.io/badge/MVP-Cisco%20ACI-E3051B">
   <img alt="AI" src="https://img.shields.io/badge/AI-Claude%20%7C%20Azure%20OpenAI%20%7C%20offline-6A43C9">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-20%20passing-0E8A5F">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-32%20passing-0E8A5F">
   <img alt="Deploy" src="https://img.shields.io/badge/deploy-Docker%20Compose%20on--prem-1F63C9">
 </p>
 
@@ -27,7 +27,7 @@ Network changes in a large data center fabric are slow and risky because the kno
 | Capability | What it does for the engineer |
 |---|---|
 | **1 · Ingest & export** | Collects the full configuration and state of a target and turns it into **one vendor-neutral model**. You can export it as normalized JSON, as APIC JSON that is ready to re-import, or as the raw controller export. |
-| **2 · Understand** | **Chat with the network**: *"Which bridge domains are unused?"*, *"Where is 10.50.3.20?"*, *"Are any links down?"*. Physical and logical **topology graphs** show the same data. |
+| **2 · Understand** | **Chat with the network**: *"Which bridge domains are unused?"*, *"Where is 10.50.3.20?"*, *"What depends on PROD_VRF?"*. Physical and logical **topology graphs** show the same data. A **fabric health report** scores the fabric and lists what to clean up, and the **impact view** shows what depends on any object before you touch it. |
 | **3 · Change** | Change requests (**create Application Profile, create Bridge Domain, delete object**) go through **dry-run → approval by a second user → execute → post-checks**, with a **one-click rollback** that restores the exact previous state. |
 | **Always** | Role-based access, an **audit log** of every action, and **masking** of IPs, serials and secrets before anything reaches an AI model. |
 
@@ -38,10 +38,31 @@ The MVP targets **Cisco ACI**. The connector design is ready for NX-OS, FortiGat
 Argus has a built-in presentation page about the application at **http://127.0.0.1:8000/present** (or `http://<host>:8000/present` on a server).
 
 - **Who it's for:** managers and senior leadership. It explains the platform in plain, non-technical language.
-- **What it covers:** the problem, the three capabilities (Ingest, Ask, Act), how a change flows from request to verified result, how the AI keeps data private, the safety guardrails, the business value and the roadmap.
+- **What it covers:** the problem, the three capabilities (Ingest, Ask, Act), the health report and impact view, how a change flows from request to verified result, how the AI keeps data private, the safety guardrails, the business value and the roadmap.
 - **Access:** public. It needs no login and shows no network data, so it's safe to put on a meeting-room screen.
 - **How to use it in a demo:** open it first as your opening slide, scroll through it, then click **Open live demo** to go to the sign-in page.
 - **Source:** `argus/web/templates/present.html` (route in `argus/main.py`).
+
+## Health report and impact view
+
+Two read-only views that answer the questions engineers ask before a change and managers ask after an incident. Neither changes the fabric. A clean-up still goes through a change request, in Argus or in Hydra/AWX.
+
+**Health report** (`/hygiene`, sidebar *Health report*)
+
+- Runs **13 checks** on the current snapshot: links and nodes down, mixed switch software, EPGs or BDs that point at missing objects, overlapping subnets in a VRF, unused BDs, empty application profiles, unused VRFs, routed BDs with no gateway, VRFs with contracts off, odd flooding settings and naming convention breaks.
+- Gives a **score from 0 to 100** (minus 15 per high, 5 per medium and 1 per low finding) and lists the findings, most severe first. Each finding says what is wrong, why it matters and what to do.
+- **Export** to Excel (CSV) or JSON, or **Print / PDF** for the monthly review. Exports are recorded in the audit log.
+- From a finding you can open its impact view or **draft a clean-up change** (unused BD, empty AP).
+- The overview's *Needs attention* card shows the score, and the assistant answers *"Give me the hygiene report"*.
+
+**Impact view** (`/impact`, sidebar *Impact view*)
+
+- Pick a tenant, VRF, bridge domain, application profile, EPG or L3Out to see what it **relies on**, what **depends on it**, the **blast radius**, a risk rating and whether it is **safe to delete**.
+- Shared objects in `common` are traced across tenants.
+- Open it from the inventory (*Impact* on every object), from a health report finding, from the overview, or with a link such as `/impact?tenant=VF-5GC&type=bridge_domain&name=LEGACY_BD`.
+- The assistant answers *"What depends on PROD_VRF?"* and *"Is it safe to delete LEGACY_BD?"* from the same rules.
+
+Details are in [docs/ARCHITECTURE.md §8 and §9](docs/ARCHITECTURE.md#8-fabric-health-report).
 
 ## Screenshots
 
@@ -99,10 +120,13 @@ All of them use the password in `ARGUS_DEMO_PASSWORD`. The default in `.env.exam
 4. **Change request:** walk through the **9 pre-checks**, the **diff**, the **APIC payload** and the **rollback payload**. Then **Submit for approval**.
 5. **Sign out and sign in as `approver`.** Open the change and **Approve** it. (Approving your own change is blocked by the four-eyes rule.)
 6. **Sign in as `engineer` again** and click **Execute**. Argus re-checks for drift, pushes the change and verifies it with post-checks. Then show **Roll back**.
-7. **Safety net:** try *Delete AMF_BD*. The dry-run is **blocked** because EPGs still use it.
-8. **Audit log** (as approver): every step is recorded.
+7. **Safety net:** try *Delete AMF_BD*. The dry-run is **blocked** because EPGs still use it. Open **Impact view** for `AMF_BD` to show why: `AMF_EPG` depends on it.
+8. **Health report:** open **Health report**. Show the score, the down link and the clean-up findings (`LEGACY_BD`, the empty `oss-sandbox` profile), then **Excel (CSV)** or **Print / PDF**. Click **Draft clean-up** on `LEGACY_BD` to turn a finding into a governed change.
+9. **Audit log** (as approver): every step is recorded.
 
 As admin, *Inventory → Reset mock lab* restores the seed fabric for the next demo.
+
+> **Upgrading an existing demo?** The seed now includes an empty application profile, `oss-sandbox` in `VF-OSS`, so the health report has a clean-up finding to show. A lab that already ran keeps its saved state, so reset it once (*Inventory → Reset mock lab* or `argus reset-lab`) to pick it up.
 
 ## Agreed MVP decisions
 
@@ -188,7 +212,8 @@ argus/
   db.py                SQLAlchemy models (users, changes, events, audit)
   cli.py               `argus serve | export | reset-lab`
   api/routes.py        JSON API (auth, inventory, topology, chat, changes, audit)
-  core/                model.py (normalized model), inventory, security (RBAC), audit
+  core/                model.py (normalized model), inventory, security (RBAC), audit,
+                       hygiene.py (health report), impact.py (impact view)
   connectors/          base interface, aci_mo (normalize/export), aci_mock, aci_apic, registry
   changes/             intents, planner (dry-run + post-checks), engine (lifecycle)
   ai/                  providers (Anthropic, Azure OpenAI), redaction, assistant
@@ -209,6 +234,9 @@ Interactive OpenAPI docs are at `/docs` once the app is running. The executive p
 | `POST` | `/api/inventory/sync` | Re-collect from the target |
 | `GET` | `/api/inventory/export?format=normalized\|apic\|native` | Download the config |
 | `GET` | `/api/topology` | Physical + logical graph data |
+| `GET` | `/api/hygiene` | Fabric health report: score, counts, checks, findings |
+| `GET` | `/api/hygiene/export?format=csv\|json` | Download the health report (audited) |
+| `GET` | `/api/impact?tenant=&type=&name=&app_profile=` | What an object relies on and what depends on it |
 | `POST` | `/api/chat` | Ask the assistant |
 | `GET/POST` | `/api/changes` | List / create (create runs the dry-run) |
 | `POST` | `/api/changes/{id}/{dry-run\|submit\|approve\|reject\|execute\|rollback}` | Lifecycle actions |
@@ -222,7 +250,7 @@ CLI: `argus export --format apic > fabric.json` and `argus reset-lab`.
 pytest -q
 ```
 
-There are 20 tests. They cover the normalizer, export round-trip, every pre-check family, mock APIC semantics, execute/rollback (including restoring a deleted AP with its EPGs), RBAC, the four-eyes rule, the API lifecycle, exports and the guarantee that an external LLM only ever receives masked data.
+There are 32 tests. They cover the normalizer, export round-trip, every pre-check family, mock APIC semantics, execute/rollback (including restoring a deleted AP with its EPGs), RBAC, the four-eyes rule, the API lifecycle, exports, the guarantee that an external LLM only ever receives masked data, every health report rule and export, and the impact rules (including VRFs shared from `common`).
 
 ## Security notes
 
@@ -233,6 +261,7 @@ There are 20 tests. They cover the normalizer, export round-trip, every pre-chec
 
 ## Roadmap
 
+**Done since the MVP:** fabric health report with export, impact view ("what depends on this?").
 **Phase 2:** real APIC lab, Entra ID SSO, Postgres, ServiceNow change records, change windows.
 **Phase 3:** NX-OS, FortiGate and Palo Alto connectors, more intents (VRF, BGP peer, contracts, static ports).
 **Phase 4:** Juniper and VMware, closed-loop assurance (detect drift, then propose or auto-fix low-risk issues under policy).
